@@ -172,6 +172,21 @@ final class ReadingSessionTests: XCTestCase {
         XCTAssertEqual(seen, [.listTaken])
     }
 
+    func testOkSyncJoinsInScopeArrivalsAtTheTop() throws {
+        let store = try makeStore()
+        try store.upsert([makeEntry(1), makeEntry(2)])
+        let session = try makeSession(store)
+        _ = session.snapshot.next()
+        var seen: [ReadingSession.Change] = []
+        session.onChange = { seen.append($0) }
+        try store.upsert([makeEntry(3), makeEntry(4), makeEntry(5, status: .read)])
+        session.handle(.ok(newEntryIDs: [3, 4, 5]))
+        XCTAssertEqual(session.snapshot.ids, [4, 3, 2, 1], "arrivals didn't join newest first, or a read one joined")
+        XCTAssertEqual(session.snapshot.cursor, 2)
+        XCTAssertTrue(seen.contains(.joined(try store.entries(ids: [4, 3]))))
+        XCTAssertFalse(seen.contains(.listTaken))
+    }
+
     func testOkSyncRetakesAnEmptyListOnly() throws {
         let store = try makeStore()
         let session = try makeSession(store)
@@ -185,9 +200,8 @@ final class ReadingSessionTests: XCTestCase {
         seen = []
         try store.upsert([makeEntry(3)])
         session.handle(.ok(newEntryIDs: [3]))
-        XCTAssertEqual(session.snapshot.ids, [2, 1], "a sync changed a non-empty list's membership")
-        XCTAssertEqual(session.snapshot.newCount, 1)
-        XCTAssertFalse(seen.contains(.listTaken))
+        XCTAssertEqual(session.snapshot.ids, [3, 2, 1])
+        XCTAssertFalse(seen.contains(.listTaken), "a sync re-took a non-empty list")
     }
 
     func testUnauthorizedDisablesSyncNowUntilAttach() throws {

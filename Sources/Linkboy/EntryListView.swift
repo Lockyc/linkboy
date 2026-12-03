@@ -75,6 +75,22 @@ final class EntryListView: NSView, NSTableViewDataSource, NSTableViewDelegate {
         table.reloadData(forRowIndexes: rows, columnIndexes: [0])
     }
 
+    /// Adds rows for `joined` above the others, keeping the selection on its entry and the same rows in view.
+    func prepend(_ joined: [Entry]) {
+        guard !joined.isEmpty else { return }
+        selectingProgrammatically = true
+        defer { selectingProgrammatically = false }
+        ids.insert(contentsOf: joined.map(\.id), at: 0)
+        for e in joined { entries[e.id] = e }
+        empty.isHidden = true
+        let clip = scroll.contentView
+        let origin = clip.bounds.origin
+        table.insertRows(at: IndexSet(integersIn: 0..<joined.count), withAnimation: [])
+        let added = CGFloat(joined.count) * (table.rowHeight + table.intercellSpacing.height)
+        clip.scroll(to: NSPoint(x: origin.x, y: origin.y + added))
+        scroll.reflectScrolledClipView(clip)
+    }
+
     func select(row: Int?) {
         selectingProgrammatically = true
         defer { selectingProgrammatically = false }

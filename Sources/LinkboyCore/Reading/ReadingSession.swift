@@ -1,6 +1,6 @@
 import Foundation
 
-/// The reading window below its views: the cache, the attached sync engine, the frozen list and the open item.
+/// The reading window below its views: the cache, the attached sync engine, the reading list and the open item.
 /// The window shows `snapshot` and `current` and applies each `Change` it is handed; every ordering decision
 /// around attaching, syncing and recording lives here.
 @MainActor
@@ -14,6 +14,8 @@ public final class ReadingSession {
         case listKept
         /// These entries' row state changed; the list's membership holds.
         case rows([Entry])
+        /// These entries joined the top of `snapshot`, in this order; the rest of the list holds.
+        case joined([Entry])
         /// A sync succeeded, so whatever couldn't load offline can retry.
         case synced
         /// Miniflux has just started rejecting the key.
@@ -146,13 +148,16 @@ public final class ReadingSession {
             if snapshot.ids.isEmpty {
                 take(snapshot.scope)
             } else {
-                if !newIDs.isEmpty {
-                    let inScope = Set((try? store.entryIDs(matching: snapshot.scope)) ?? [])
-                    snapshot.noteArrivals(newIDs.filter(inScope.contains))
-                }
                 // A read or star made elsewhere: the rows and the open item show it, so `s`/`u` flip the
-                // current value. Row state only; the snapshot's membership holds.
+                // current value.
                 emit(.rows((try? store.entries(ids: snapshot.ids)) ?? []))
+                if !newIDs.isEmpty {
+                    // In list order (newest first), and only those the scope admits.
+                    let arrivals = Set(newIDs)
+                    let inScope = ((try? store.entryIDs(matching: snapshot.scope)) ?? []).filter(arrivals.contains)
+                    let joined = snapshot.join(inScope)
+                    if !joined.isEmpty { emit(.joined((try? store.entries(ids: joined)) ?? [])) }
+                }
             }
             if let id = current?.id, let fresh = try? store.entries(ids: [id]).first { current = fresh }
             emit(.synced)

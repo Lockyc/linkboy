@@ -1,17 +1,15 @@
 import Foundation
 
-/// A frozen reading list: items read since it was taken stay put so you can step back to them, and new
-/// arrivals only raise `newCount` until the list is re-taken.
+/// A reading list that never drops or reorders an item: items read since it was taken stay put so you can step
+/// back to them, and new arrivals join at the top.
 public struct Snapshot: Sendable {
     public let scope: ListScope
     public private(set) var ids: [Int64]
     /// Index into `ids` of the item being read; nil before the first `next()`.
     public var cursor: Int?
-    public private(set) var newCount: Int
-    private var arrivals: Set<Int64> = []
 
     public static func take(_ scope: ListScope, store: Store) throws -> Snapshot {
-        Snapshot(scope: scope, ids: try store.entryIDs(matching: scope), cursor: nil, newCount: 0)
+        Snapshot(scope: scope, ids: try store.entryIDs(matching: scope), cursor: nil)
     }
 
     /// Moves forward and returns that item's id; nil (cursor unchanged) at the end or for an empty list.
@@ -35,12 +33,14 @@ public struct Snapshot: Sendable {
         return Array(ids.dropFirst(index + 1).prefix(depth))
     }
 
-    /// Counts ids that are not in the list and not already counted; they do not join it.
-    public mutating func noteArrivals(_ incoming: [Int64]) {
+    /// Puts the ids not already listed above the list, in the order given, keeping the cursor on its item. Returns
+    /// the ids that joined.
+    public mutating func join(_ incoming: [Int64]) -> [Int64] {
         let known = Set(ids)
-        for id in incoming where !known.contains(id) {
-            arrivals.insert(id)
-        }
-        newCount = arrivals.count
+        var joined: [Int64] = []
+        for id in incoming where !known.contains(id) && !joined.contains(id) { joined.append(id) }
+        ids.insert(contentsOf: joined, at: 0)
+        if let cursor { self.cursor = cursor + joined.count }
+        return joined
     }
 }

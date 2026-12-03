@@ -35,10 +35,10 @@ rejection, and re-entering the key attaches a fresh engine that pushes the queue
 
 ## The snapshot rule
 
-The list being read is a `Snapshot`: entry IDs frozen when the list is taken. Reading an item
+The list being read is a `Snapshot`: entry IDs taken when the scope is chosen. Reading an item
 marks it read but leaves it in the snapshot, so previous always returns to it. A successful
-sync re-takes an empty list; otherwise it never edits the snapshot, and arrivals only raise
-`newCount` and join on an explicit re-take.
+sync re-takes an empty list; otherwise it never drops or reorders an item, and arrivals the
+scope admits join at the top, newest first, with the selection and the rows in view held.
 
 ## Mark all
 

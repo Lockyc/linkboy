@@ -32,7 +32,6 @@ final class SnapshotTests: XCTestCase {
         let snap = try Snapshot.take(.unread(category: nil, feed: nil), store: seeded())
         XCTAssertEqual(snap.ids, [3, 2, 1])
         XCTAssertNil(snap.cursor)
-        XCTAssertEqual(snap.newCount, 0)
     }
 
     func testNextAndPreviousClampAtEnds() throws {
@@ -81,23 +80,22 @@ final class SnapshotTests: XCTestCase {
         XCTAssertEqual(snap.next(), 2)
     }
 
-    func testArrivalsCountButDoNotJoin() throws {
+    func testArrivalsJoinAtTheTopAndTheCursorStaysOnItsItem() throws {
         var snap = try Snapshot.take(.unread(category: nil, feed: nil), store: seeded())
-        snap.noteArrivals([9])
-        XCTAssertEqual(snap.newCount, 1)
-        XCTAssertEqual(snap.ids, [3, 2, 1])
-        snap.noteArrivals([9, 3])
-        XCTAssertEqual(snap.newCount, 1)
+        XCTAssertEqual(snap.next(), 3)
+        XCTAssertEqual(snap.next(), 2)
+        XCTAssertEqual(snap.join([9, 8, 3]), [9, 8], "an id already listed joined again")
+        XCTAssertEqual(snap.ids, [9, 8, 3, 2, 1])
+        XCTAssertEqual(snap.cursor, 3)
+        XCTAssertEqual(snap.next(), 1)
+        XCTAssertEqual(snap.join([]), [])
     }
 
-    func testRetakeIncludesArrivalsAndResetsCount() throws {
-        let store = try seeded()
-        var snap = try Snapshot.take(.unread(category: nil, feed: nil), store: store)
-        try store.upsert([entry(9, published: 900)])
-        snap.noteArrivals([9])
-        snap = try Snapshot.take(snap.scope, store: store)
-        XCTAssertEqual(snap.ids, [9, 3, 2, 1])
-        XCTAssertEqual(snap.newCount, 0)
+    func testArrivalsBeforeTheFirstNextLeaveNoCursor() throws {
+        var snap = try Snapshot.take(.unread(category: nil, feed: nil), store: seeded())
+        _ = snap.join([9])
+        XCTAssertNil(snap.cursor)
+        XCTAssertEqual(snap.next(), 9)
     }
 
     func testPreviousAfterReadLandsOnIt() throws {

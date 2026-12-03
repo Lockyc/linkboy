@@ -1,7 +1,7 @@
 import AppKit
 import LinkboyCore
 
-/// The reading window: toolbar over a list | viewer split. Reads a frozen `Snapshot` of the chosen scope
+/// The reading window: toolbar over a list | viewer split. Reads a `Snapshot` of the chosen scope
 /// (docs/architecture.md § The snapshot rule).
 final class MainWindowController: NSWindowController, NSWindowDelegate, NSSplitViewDelegate, NSMenuItemValidation {
     /// Called once each time Miniflux starts rejecting the key; the app reopens setup and calls `attach` again on
@@ -29,7 +29,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSSplitV
     private let split = NSSplitView()
     private let listColumn = NSView()
     private let scopePopup = NSPopUpButton()
-    private let newButton = NSButton(title: "", target: nil, action: nil)
     private let status = NSTextField(labelWithString: "")
     private let list = EntryListView()
     private let viewer = ViewerContainer()
@@ -105,6 +104,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSSplitV
             refreshChrome()
         case .listKept: rebuildScopeMenu()
         case .rows(let entries): list.update(entries)
+        case .joined(let entries):
+            list.prepend(entries)
+            refreshChrome()
         case .synced: loadCategories()
         case .unauthorized: onUnauthorized?()
         case .chrome: refreshChrome()
@@ -117,17 +119,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSSplitV
         scopePopup.autoenablesItems = false
         scopePopup.target = self
         scopePopup.action = #selector(scopeChosen)
-        newButton.bezelStyle = .rounded
-        newButton.target = self
-        newButton.action = #selector(retake)
-        newButton.widthAnchor.constraint(equalToConstant: 110).isActive = true
         status.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         status.textColor = .secondaryLabelColor
         status.lineBreakMode = .byTruncatingTail
         status.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         scopePopup.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
-        let scopeRow = NSStackView(views: [scopePopup, newButton])
+        let scopeRow = NSStackView(views: [scopePopup])
         scopeRow.orientation = .horizontal
         scopeRow.spacing = 8
         let header = NSStackView(views: [scopeRow, status])
@@ -237,12 +235,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSSplitV
         pane = .page
         take(scope)
         viewer.showEmpty(layout: prefs.value.layout)
-        refreshChrome()
-    }
-
-    /// Re-takes the current scope's list, keeping the open item selected if it is still in it.
-    @objc private func retake() {
-        take(snapshot.scope)
         refreshChrome()
     }
 
@@ -480,10 +472,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSSplitV
 
     private func refreshChrome() {
         toolbar.update(toolbarState())
-        let n = snapshot.newCount
-        newButton.title = n > 0 ? "\(n) new" : "No new items"
-        newButton.isEnabled = n > 0
-        newButton.toolTip = n > 0 ? "Show the \(n) new item\(n == 1 ? "" : "s")" : "Nothing new since this list was loaded"
     }
 
     private func toolbarState() -> ToolbarState {
