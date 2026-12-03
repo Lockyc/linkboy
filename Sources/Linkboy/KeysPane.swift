@@ -75,6 +75,8 @@ final class KeysPane: NSView {
         var bindings = model.value.bindings
         if let holder = bindings.rebind(action, to: combo) {
             message.stringValue = "\(combo.display) is already the shortcut for \(holder.title)"
+        } else if let fixed = MainWindowController.fixedKeys.first(where: { $0.combo == combo }) {
+            message.stringValue = "\(combo.display) is always the shortcut for \(fixed.title)"
         } else if let item = Self.menuItem(using: combo) {
             message.stringValue = "\(combo.display) is already the shortcut for \(item.title) in the menu bar"
         } else {
@@ -83,14 +85,12 @@ final class KeysPane: NSView {
         cancelRecording()
     }
 
-    /// A main-menu item other than Next/Previous (which show the bindings themselves) whose shortcut is `combo`.
+    /// A main-menu item whose key equivalent is `combo`. The Go menu shows its keys as text, so it has none.
     private static func menuItem(using combo: KeyCombo) -> NSMenuItem? {
         func search(_ menu: NSMenu) -> NSMenuItem? {
             for item in menu.items {
                 if let sub = item.submenu, let hit = search(sub) { return hit }
-                let mine = item.action == #selector(MainWindowController.goNext(_:))
-                    || item.action == #selector(MainWindowController.goPrevious(_:))
-                if !mine, !item.keyEquivalent.isEmpty, item.keyEquivalent.lowercased() == combo.key,
+                if !item.keyEquivalent.isEmpty, item.keyEquivalent.lowercased() == combo.key,
                    item.keyEquivalentModifierMask.intersection(.deviceIndependentFlagsMask) == combo.modifierFlags {
                     return item
                 }

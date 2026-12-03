@@ -263,7 +263,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSSplitV
 
     // MARK: - Keys and mouse
 
-    /// The only route for reading keys, ⌘[ / ⌘] and ⌘R (the Go menu, a `LabelMenu`, shows them but never acts on them). Keys are caught
+    /// The only route for reading keys, ⌘[ / ⌘] and ⌘R (the Go menu shows them as text, never as key equivalents). Keys are caught
     /// before the first responder sees them, but never in another window or while one of the window's own text
     /// fields is being edited. While a page has keyboard focus its unmodified keys go to the page, whose
     /// `FocusProbe` listener sends bound ones back through `routePageKey` when no text control has focus.
@@ -363,11 +363,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSSplitV
     }
 
     @objc func goNext(_ sender: Any?) {
+        if let sender { Log.keys.info("next via \(String(describing: type(of: sender)), privacy: .public)") }
         guard snapshot.next() != nil, let cursor = snapshot.cursor else { return }
         open(index: cursor)
     }
 
     @objc func goPrevious(_ sender: Any?) {
+        if let sender { Log.keys.info("previous via \(String(describing: type(of: sender)), privacy: .public)") }
         guard snapshot.previous() != nil, let cursor = snapshot.cursor else { return }
         open(index: cursor)
     }

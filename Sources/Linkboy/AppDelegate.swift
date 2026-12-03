@@ -101,20 +101,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         a.runModal()
     }
 
-    /// The Go menu (a `LabelMenu`) shows Next and Previous's bound keys.
+    /// The Go menu shows Next and Previous's bound keys.
     private func showBindings(_ bindings: KeyBindings) {
         for (item, action) in [(nextItem, Action.next), (previousItem, .previous)] {
-            let combo = bindings.combo(for: action)
-            item.keyEquivalent = combo?.key ?? ""
-            item.keyEquivalentModifierMask = combo?.modifierFlags ?? []
+            Self.show(bindings.combo(for: action), on: item)
         }
+    }
+
+    /// Writes `combo` after the item's title, as text. Go menu items carry no key equivalent: their keys act through
+    /// the main window's key monitor alone, which knows when they must not (another window, a text field, typing in
+    /// a page), and AppKit still performs a matching menu key equivalent for a key press the monitor has consumed.
+    private static func show(_ combo: KeyCombo?, on item: NSMenuItem) {
+        item.keyEquivalent = ""
+        let base = String(item.title.prefix { $0 != "\t" })
+        item.attributedTitle = nil
+        item.title = base
+        guard let combo else { return }
+        let style = NSMutableParagraphStyle()
+        style.tabStops = [NSTextTab(textAlignment: .right, location: 150)]
+        let title = NSMutableAttributedString(string: base + "\t",
+                                              attributes: [.font: NSFont.menuFont(ofSize: 0), .paragraphStyle: style])
+        title.append(NSAttributedString(string: combo.display, attributes: [
+            .font: NSFont.menuFont(ofSize: 0), .paragraphStyle: style, .foregroundColor: NSColor.secondaryLabelColor,
+        ]))
+        item.attributedTitle = title
     }
 
     private func makeMainMenu() -> NSMenu {
         let main = NSMenu()
-        func add(_ title: String, _ items: [NSMenuItem], menu: NSMenu? = nil) {
+        func add(_ title: String, _ items: [NSMenuItem]) {
             let host = NSMenuItem()
-            let menu = menu ?? NSMenu(title: title)
+            let menu = NSMenu(title: title)
             items.forEach(menu.addItem)
             host.submenu = menu
             main.addItem(host)
@@ -162,8 +179,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             nextItem,
             previousItem,
             .separator(),
-        ] + MainWindowController.fixedKeys.map { item($0.title, $0.action, $0.combo.key, $0.combo.modifierFlags) },
-            menu: LabelMenu(title: "Go"))
+        ] + MainWindowController.fixedKeys.map { fixed in
+            let i = item(fixed.title, fixed.action)
+            Self.show(fixed.combo, on: i)
+            return i
+        })
         showBindings(prefs.value.bindings)
         // The main window titles this "Mark as Read" while the open item is unread.
         add("Item", [
@@ -177,18 +197,5 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ])
         NSApp.windowsMenu = main.items.last?.submenu
         return main
-    }
-}
-
-/// A menu whose key equivalents are labels only: its items act when chosen, never on a key press. The Go menu's keys
-/// act through the main window's key monitor alone, which knows when they must not (another window, a text field,
-/// typing in a page). A key reaches this menu when nothing took it, e.g. one a web page left unhandled, which
-/// WebKit sends through the app again.
-private final class LabelMenu: NSMenu {
-    override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if let combo = KeyCombo(event: event), items.contains(where: { $0.keyEquivalent == combo.key }) {
-            Log.keys.info("Go menu ignored \(combo.display, privacy: .public)")
-        }
-        return false
     }
 }
