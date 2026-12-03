@@ -2,7 +2,7 @@ import AppKit
 import LinkboyCore
 import Sparkle
 
-final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate {
     private let updater = Updater.make()
     private let prefs = PreferencesModel()
     private var setup: SetupWindowController?
@@ -101,7 +101,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         a.runModal()
     }
 
-    /// The Go menu shows Next and Previous's bound keys; `menuHasKeyEquivalent` keeps them display-only.
+    /// The Go menu (a `LabelMenu`) shows Next and Previous's bound keys.
     private func showBindings(_ bindings: KeyBindings) {
         for (item, action) in [(nextItem, Action.next), (previousItem, .previous)] {
             let combo = bindings.combo(for: action)
@@ -110,16 +110,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    /// The Go menu's key equivalents are labels only: its keys act through the main window's key monitor alone,
-    /// which knows when they must not (another window, a text field, typing in a page).
-    func menuHasKeyEquivalent(_ menu: NSMenu, for event: NSEvent, target: AutoreleasingUnsafeMutablePointer<AnyObject?>,
-                              action: UnsafeMutablePointer<Selector?>) -> Bool { false }
-
     private func makeMainMenu() -> NSMenu {
         let main = NSMenu()
-        func add(_ title: String, _ items: [NSMenuItem]) {
+        func add(_ title: String, _ items: [NSMenuItem], menu: NSMenu? = nil) {
             let host = NSMenuItem()
-            let menu = NSMenu(title: title)
+            let menu = menu ?? NSMenu(title: title)
             items.forEach(menu.addItem)
             host.submenu = menu
             main.addItem(host)
@@ -167,8 +162,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             nextItem,
             previousItem,
             .separator(),
-        ] + MainWindowController.fixedKeys.map { item($0.title, $0.action, $0.combo.key, $0.combo.modifierFlags) })
-        main.items.last?.submenu?.delegate = self
+        ] + MainWindowController.fixedKeys.map { item($0.title, $0.action, $0.combo.key, $0.combo.modifierFlags) },
+            menu: LabelMenu(title: "Go"))
         showBindings(prefs.value.bindings)
         // The main window titles this "Mark as Read" while the open item is unread.
         add("Item", [
@@ -182,5 +177,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         ])
         NSApp.windowsMenu = main.items.last?.submenu
         return main
+    }
+}
+
+/// A menu whose key equivalents are labels only: its items act when chosen, never on a key press. The Go menu's keys
+/// act through the main window's key monitor alone, which knows when they must not (another window, a text field,
+/// typing in a page). A key reaches this menu when nothing took it, e.g. one a web page left unhandled, which
+/// WebKit sends through the app again.
+private final class LabelMenu: NSMenu {
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if let combo = KeyCombo(event: event), items.contains(where: { $0.keyEquivalent == combo.key }) {
+            Log.keys.info("Go menu ignored \(combo.display, privacy: .public)")
+        }
+        return false
     }
 }

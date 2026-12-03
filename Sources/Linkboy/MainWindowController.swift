@@ -271,7 +271,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSSplitV
 
     // MARK: - Keys and mouse
 
-    /// The only route for reading keys, ⌘[ / ⌘] and ⌘R (the Go menu shows them but never acts on them). Keys are caught
+    /// The only route for reading keys, ⌘[ / ⌘] and ⌘R (the Go menu, a `LabelMenu`, shows them but never acts on them). Keys are caught
     /// before the first responder sees them, but never in another window or while one of the window's own text
     /// fields is being edited. While a page has keyboard focus its unmodified keys go to the page, whose
     /// `FocusProbe` listener sends bound ones back through `routePageKey` when no text control has focus.
@@ -296,6 +296,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSSplitV
         }
         guard let action = KeyRouter.route(combo, editableFocused: viewer.pageHasKeyboard, bindings: prefs.value.bindings)
         else { return event }
+        let responder = window.firstResponder.map { String(describing: type(of: $0)) } ?? "none"
+        Log.keys.info("""
+            \(combo.display, privacy: .public) → \(action.rawValue, privacy: .public) via app, focus \(responder, privacy: .public)\
+            \(event.isARepeat ? ", repeat" : "", privacy: .public)
+            """)
         perform(action)
         return nil
     }
@@ -312,6 +317,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSSplitV
     private func routePageKey(_ combo: KeyCombo) {
         guard window?.isKeyWindow == true,
               let action = KeyRouter.route(combo, editableFocused: false, bindings: prefs.value.bindings) else { return }
+        Log.keys.info("\(combo.display, privacy: .public) → \(action.rawValue, privacy: .public) via page")
         perform(action)
     }
 
