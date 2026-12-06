@@ -130,13 +130,13 @@ final class ReadingSessionTests: XCTestCase {
         var it = changes(of: session)
 
         session.attach(api: api, server: serverA)
-        var rows: [Entry]?
+        var refreshed = false
         while let change = await it.next() {
-            if case .rows(let r) = change { rows = r }
+            if change == .listRefreshed { refreshed = true }
             if change == .synced { break }
         }
         XCTAssertEqual(session.current?.starred, true, "the open item kept its pre-sync star, so `s` would re-send it")
-        XCTAssertEqual(rows?.first { $0.id == 1 }?.starred, true)
+        XCTAssertTrue(refreshed, "the rows weren't redrawn with the star")
         XCTAssertEqual(session.snapshot.ids, [2, 1], "a sync changed the list's membership")
     }
 
@@ -176,15 +176,35 @@ final class ReadingSessionTests: XCTestCase {
         let store = try makeStore()
         try store.upsert([makeEntry(1), makeEntry(2)])
         let session = try makeSession(store)
-        _ = session.snapshot.next()
+        _ = session.snapshot.next(admitted: session.admitted())
         var seen: [ReadingSession.Change] = []
         session.onChange = { seen.append($0) }
         try store.upsert([makeEntry(3), makeEntry(4), makeEntry(5, status: .read)])
         session.handle(.ok(newEntryIDs: [3, 4, 5]))
         XCTAssertEqual(session.snapshot.ids, [4, 3, 2, 1], "arrivals didn't join newest first, or a read one joined")
         XCTAssertEqual(session.snapshot.cursor, 2)
-        XCTAssertTrue(seen.contains(.joined(try store.entries(ids: [4, 3]))))
+        XCTAssertTrue(seen.contains(.listRefreshed))
         XCTAssertFalse(seen.contains(.listTaken))
+    }
+
+    func testOkSyncClearsReadItemsButTheOpenOneAndTheOneBefore() throws {
+        let store = try makeStore()
+        try store.upsert([makeEntry(1), makeEntry(2), makeEntry(3), makeEntry(4)])
+        let session = try makeSession(store)
+        // Read 4, 3 and 2 in turn; 2 is open.
+        for id: Int64 in [4, 3, 2] {
+            _ = session.snapshot.next(admitted: session.admitted())
+            try store.setStatus(.read, ids: [id])
+            session.current = try store.entries(ids: [id]).first
+        }
+        try store.upsert([makeEntry(5)])
+        session.handle(.ok(newEntryIDs: [5]))
+        XCTAssertEqual(session.snapshot.ids, [5, 3, 2, 1], "read items piled up, or the step back to 3 was lost")
+        XCTAssertEqual(session.snapshot.cursor, 2)
+
+        // From the arrival at the top, next skips the read items to the next unread one.
+        session.snapshot.cursor = 0
+        XCTAssertEqual(session.snapshot.next(admitted: session.admitted()), 1)
     }
 
     func testOkSyncRetakesAnEmptyListOnly() throws {

@@ -10,7 +10,8 @@
 A fast, keyboard-driven macOS reader for link-aggregator feeds (Lobsters, Hacker News) on
 [Miniflux](https://miniflux.app). Each item is its linked page plus its comments, in logged-in web
 views, so you can vote and reply without leaving the app. No animations, and the list never
-reorders under you: items you have read stay in place, and new items join at the top.
+reorders under you: `j` goes to the next unread item, read items clear on each sync (the one you
+just left stays, so `k` still reaches it), and new items join at the top.
 
 ## Install
 

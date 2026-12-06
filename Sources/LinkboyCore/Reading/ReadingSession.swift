@@ -12,10 +12,9 @@ public final class ReadingSession {
         case listTaken
         /// A re-take failed and the previous list stands; the scope menu goes back to its scope.
         case listKept
-        /// These entries' row state changed; the list's membership holds.
-        case rows([Entry])
-        /// These entries joined the top of `snapshot`, in this order; the rest of the list holds.
-        case joined([Entry])
+        /// A sync refreshed `snapshot`: rows may have left, joined at the top or changed state; the open item
+        /// stays listed.
+        case listRefreshed
         /// A sync succeeded, so whatever couldn't load offline can retry.
         case synced
         /// Miniflux has just started rejecting the key.
@@ -33,7 +32,11 @@ public final class ReadingSession {
     public private(set) var generation = 0
     public var snapshot: Snapshot
     /// The open item; nil when nothing is open.
-    public var current: Entry?
+    public var current: Entry? {
+        didSet { if oldValue?.id != current?.id { lastOpened = oldValue?.id } }
+    }
+    /// The item open before `current`, which a sync keeps listed so `previous` can return to it.
+    public private(set) var lastOpened: Int64?
     public var onChange: ((Change) -> Void)?
 
     private let makeEngine: (MinifluxAPI, Store) -> SyncEngine
@@ -113,6 +116,12 @@ public final class ReadingSession {
         emit(.listTaken)
     }
 
+    /// The listed ids the scope still admits, which `next` and the prefetch stop on. If the cache can't be read,
+    /// every listed id.
+    public func admitted() -> Set<Int64> {
+        Set((try? store.entryIDs(matching: snapshot.scope)) ?? snapshot.ids)
+    }
+
     /// A local read or star: through the engine, which also schedules a sync, or, while none is attached, straight
     /// into the store's queue for the next engine to push. Returns the engine's write, when there is one.
     @discardableResult
@@ -147,17 +156,10 @@ public final class ReadingSession {
             emit(.status("Updated \(Date().formatted(date: .omitted, time: .shortened))"))
             if snapshot.ids.isEmpty {
                 take(snapshot.scope)
-            } else {
-                // A read or star made elsewhere: the rows and the open item show it, so `s`/`u` flip the
-                // current value.
-                emit(.rows((try? store.entries(ids: snapshot.ids)) ?? []))
-                if !newIDs.isEmpty {
-                    // In list order (newest first), and only those the scope admits.
-                    let arrivals = Set(newIDs)
-                    let inScope = ((try? store.entryIDs(matching: snapshot.scope)) ?? []).filter(arrivals.contains)
-                    let joined = snapshot.join(inScope)
-                    if !joined.isEmpty { emit(.joined((try? store.entries(ids: joined)) ?? [])) }
-                }
+            } else if let admitted = try? store.entryIDs(matching: snapshot.scope) {
+                snapshot.refresh(admitted: admitted, arrivals: Set(newIDs),
+                                 keeping: Set([current?.id, lastOpened].compactMap { $0 }))
+                emit(.listRefreshed)
             }
             if let id = current?.id, let fresh = try? store.entries(ids: [id]).first { current = fresh }
             emit(.synced)

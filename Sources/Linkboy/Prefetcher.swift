@@ -7,15 +7,15 @@ import LinkboyCore
 final class Prefetcher {
     typealias Viewers = (page: WebViewer?, comments: WebViewer?)
 
-    private let depth: Int
+    /// How many items ahead to load.
+    let depth: Int
     private var held: [Int64: Viewers] = [:]
 
     init(depth: Int = 1) { self.depth = depth }
 
-    /// Starts loading the `depth` items after `entry` and discards everything held for other items.
-    /// `entries` resolves ids to entries (ids it cannot resolve are skipped).
-    func prepare(after entry: Entry, in snapshot: Snapshot, entries: ([Int64]) -> [Entry]) {
-        let targets = snapshot.prefetchTargets(after: entry.id, depth: depth)
+    /// Starts loading `targets` and discards everything held for other items. `entries` resolves ids to entries
+    /// (ids it cannot resolve are skipped).
+    func prepare(_ targets: [Int64], entries: ([Int64]) -> [Entry]) {
         for id in held.keys where !targets.contains(id) { discard(id) }
         let missing = targets.filter { held[$0] == nil }
         for next in entries(missing) { held[next.id] = start(next) }

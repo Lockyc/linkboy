@@ -56,13 +56,24 @@ final class EntryListView: NSView, NSTableViewDataSource, NSTableViewDelegate {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    /// Replaces the rows; `entries` supplies what to show for each id, `emptyText` shows when there are none.
-    func setRows(ids: [Int64], entries: [Entry], emptyText: String) {
+    /// Replaces the rows; `entries` supplies what to show for each id, `emptyText` shows when there are none. With
+    /// `holding`, the selected row (else the top visible one) stays where it sits on screen if it is still listed.
+    func setRows(ids: [Int64], entries: [Entry], emptyText: String, holding: Bool = false) {
+        selectingProgrammatically = true
+        defer { selectingProgrammatically = false }
+        let clip = scroll.contentView
+        let anchorRow = table.selectedRow >= 0 ? table.selectedRow : table.rows(in: clip.bounds).location
+        let anchor = holding && self.ids.indices.contains(anchorRow)
+            ? (id: self.ids[anchorRow], offset: table.rect(ofRow: anchorRow).minY - clip.bounds.minY) : nil
         self.ids = ids
         self.entries = Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { _, new in new })
         empty.stringValue = emptyText
         empty.isHidden = !ids.isEmpty
         table.reloadData()
+        if let anchor, let row = ids.firstIndex(of: anchor.id) {
+            clip.scroll(to: NSPoint(x: clip.bounds.minX, y: table.rect(ofRow: row).minY - anchor.offset))
+            scroll.reflectScrolledClipView(clip)
+        }
     }
 
     /// Redraws the rows showing these entries in place: no reload of the list, no reordering.
@@ -73,22 +84,6 @@ final class EntryListView: NSView, NSTableViewDataSource, NSTableViewDelegate {
             if let row = ids.firstIndex(of: e.id) { rows.insert(row) }
         }
         table.reloadData(forRowIndexes: rows, columnIndexes: [0])
-    }
-
-    /// Adds rows for `joined` above the others, keeping the selection on its entry and the same rows in view.
-    func prepend(_ joined: [Entry]) {
-        guard !joined.isEmpty else { return }
-        selectingProgrammatically = true
-        defer { selectingProgrammatically = false }
-        ids.insert(contentsOf: joined.map(\.id), at: 0)
-        for e in joined { entries[e.id] = e }
-        empty.isHidden = true
-        let clip = scroll.contentView
-        let origin = clip.bounds.origin
-        table.insertRows(at: IndexSet(integersIn: 0..<joined.count), withAnimation: [])
-        let added = CGFloat(joined.count) * (table.rowHeight + table.intercellSpacing.height)
-        clip.scroll(to: NSPoint(x: origin.x, y: origin.y + added))
-        scroll.reflectScrolledClipView(clip)
     }
 
     func select(row: Int?) {

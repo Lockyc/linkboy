@@ -3,6 +3,7 @@ import XCTest
 
 final class SnapshotTests: XCTestCase {
     private var dir: URL!
+    private let all: Set<Int64> = [1, 2, 3]
 
     override func setUpWithError() throws {
         dir = FileManager.default.temporaryDirectory.appendingPathComponent("linkboy-snapshot-\(UUID().uuidString)")
@@ -28,82 +29,90 @@ final class SnapshotTests: XCTestCase {
         return store
     }
 
+    private func taken() throws -> Snapshot { try Snapshot.take(.unread(category: nil, feed: nil), store: seeded()) }
+
     func testTakeStartsWithoutCursor() throws {
-        let snap = try Snapshot.take(.unread(category: nil, feed: nil), store: seeded())
+        let snap = try taken()
         XCTAssertEqual(snap.ids, [3, 2, 1])
         XCTAssertNil(snap.cursor)
     }
 
     func testNextAndPreviousClampAtEnds() throws {
-        var snap = try Snapshot.take(.unread(category: nil, feed: nil), store: seeded())
+        var snap = try taken()
         XCTAssertNil(snap.previous())
-        XCTAssertEqual(snap.next(), 3)
+        XCTAssertEqual(snap.next(admitted: all), 3)
         XCTAssertNil(snap.previous())
         XCTAssertEqual(snap.cursor, 0)
-        XCTAssertEqual(snap.next(), 2)
-        XCTAssertEqual(snap.next(), 1)
-        XCTAssertNil(snap.next())
+        XCTAssertEqual(snap.next(admitted: all), 2)
+        XCTAssertEqual(snap.next(admitted: all), 1)
+        XCTAssertNil(snap.next(admitted: all))
         XCTAssertEqual(snap.cursor, 2)
         XCTAssertEqual(snap.previous(), 2)
     }
 
     func testNextOnEmptySnapshotIsNil() throws {
         var snap = try Snapshot.take(.starred, store: seeded())
-        XCTAssertNil(snap.next())
+        XCTAssertNil(snap.next(admitted: all))
         XCTAssertNil(snap.cursor)
     }
 
-    func testPrefetchTargetsNextOnly() throws {
-        let snap = try Snapshot.take(.unread(category: nil, feed: nil), store: seeded())
-        XCTAssertEqual(snap.prefetchTargets(after: 3, depth: 1), [2])
+    func testNextSkipsItemsTheScopeNoLongerAdmits() throws {
+        var snap = try taken()
+        XCTAssertEqual(snap.next(admitted: [3, 1]), 3)
+        XCTAssertEqual(snap.next(admitted: [1]), 1, "next landed on an item already read")
+        XCTAssertNil(snap.next(admitted: []))
+        XCTAssertEqual(snap.cursor, 2)
     }
 
-    func testPrefetchTargetsEmptyAtEnd() throws {
-        let snap = try Snapshot.take(.unread(category: nil, feed: nil), store: seeded())
-        XCTAssertEqual(snap.prefetchTargets(after: 1, depth: 1), [])
-        XCTAssertEqual(snap.prefetchTargets(after: 99, depth: 1), [])
+    func testPreviousStepsBackOntoReadItems() throws {
+        var snap = try taken()
+        XCTAssertEqual(snap.next(admitted: all), 3)
+        XCTAssertEqual(snap.next(admitted: [2, 1]), 2)
+        XCTAssertEqual(snap.previous(), 3, "previous skipped the item just read")
     }
 
-    func testPrefetchTargetsRespectsDepth() throws {
-        let snap = try Snapshot.take(.unread(category: nil, feed: nil), store: seeded())
-        XCTAssertEqual(snap.prefetchTargets(after: 3, depth: 2), [2, 1])
-        XCTAssertEqual(snap.prefetchTargets(after: 2, depth: 5), [1])
-        XCTAssertEqual(snap.prefetchTargets(after: 3, depth: 0), [])
+    func testPrefetchTargetsAreWhatNextReaches() throws {
+        let snap = try taken()
+        XCTAssertEqual(snap.prefetchTargets(after: 3, depth: 1, admitted: all), [2])
+        XCTAssertEqual(snap.prefetchTargets(after: 3, depth: 1, admitted: [1]), [1])
+        XCTAssertEqual(snap.prefetchTargets(after: 3, depth: 2, admitted: all), [2, 1])
+        XCTAssertEqual(snap.prefetchTargets(after: 2, depth: 5, admitted: all), [1])
+        XCTAssertEqual(snap.prefetchTargets(after: 3, depth: 0, admitted: all), [])
+        XCTAssertEqual(snap.prefetchTargets(after: 1, depth: 1, admitted: all), [])
+        XCTAssertEqual(snap.prefetchTargets(after: 99, depth: 1, admitted: all), [])
     }
 
-    func testReadItemStaysInSnapshot() throws {
-        let store = try seeded()
-        var snap = try Snapshot.take(.unread(category: nil, feed: nil), store: store)
-        XCTAssertEqual(snap.next(), 3)
-        try store.setStatus(.read, ids: [3])
-        XCTAssertEqual(snap.ids, [3, 2, 1])
-        XCTAssertEqual(snap.next(), 2)
+    func testRefreshDropsReadItemsButKeepsTheOnesAsked() throws {
+        var snap = try taken()
+        XCTAssertEqual(snap.next(admitted: all), 3)
+        XCTAssertEqual(snap.next(admitted: all), 2)
+        // 3 and 2 read; 2 is open, 3 was open before it.
+        snap.refresh(admitted: [1], arrivals: [], keeping: [2])
+        XCTAssertEqual(snap.ids, [2, 1])
+        XCTAssertEqual(snap.cursor, 0)
     }
 
-    func testArrivalsJoinAtTheTopAndTheCursorStaysOnItsItem() throws {
-        var snap = try Snapshot.take(.unread(category: nil, feed: nil), store: seeded())
-        XCTAssertEqual(snap.next(), 3)
-        XCTAssertEqual(snap.next(), 2)
-        XCTAssertEqual(snap.join([9, 8, 3]), [9, 8], "an id already listed joined again")
-        XCTAssertEqual(snap.ids, [9, 8, 3, 2, 1])
+    func testRefreshJoinsArrivalsAtTheTopInListOrder() throws {
+        var snap = try taken()
+        XCTAssertEqual(snap.next(admitted: all), 3)
+        snap.refresh(admitted: [9, 8, 3, 2, 1, 7], arrivals: [7, 8, 9, 3], keeping: [])
+        XCTAssertEqual(snap.ids, [9, 8, 7, 3, 2, 1])
         XCTAssertEqual(snap.cursor, 3)
-        XCTAssertEqual(snap.next(), 1)
-        XCTAssertEqual(snap.join([]), [])
     }
 
-    func testArrivalsBeforeTheFirstNextLeaveNoCursor() throws {
-        var snap = try Snapshot.take(.unread(category: nil, feed: nil), store: seeded())
-        _ = snap.join([9])
+    func testRefreshNeverJoinsAnArrivalTheScopeRejects() throws {
+        var snap = try taken()
+        snap.refresh(admitted: [3, 2, 1], arrivals: [9], keeping: [])
+        XCTAssertEqual(snap.ids, [3, 2, 1])
         XCTAssertNil(snap.cursor)
-        XCTAssertEqual(snap.next(), 9)
     }
 
-    func testPreviousAfterReadLandsOnIt() throws {
-        let store = try seeded()
-        var snap = try Snapshot.take(.unread(category: nil, feed: nil), store: store)
-        XCTAssertEqual(snap.next(), 3)
-        try store.setStatus(.read, ids: [3])
-        XCTAssertEqual(snap.next(), 2)
-        XCTAssertEqual(snap.previous(), 3)
+    func testRefreshClearsTheCursorWhenItsItemLeaves() throws {
+        var snap = try taken()
+        XCTAssertEqual(snap.next(admitted: all), 3)
+        snap.refresh(admitted: [2, 1], arrivals: [], keeping: [])
+        XCTAssertEqual(snap.ids, [2, 1])
+        XCTAssertNil(snap.cursor)
+        XCTAssertEqual(snap.next(admitted: [2, 1]), 2)
     }
 }

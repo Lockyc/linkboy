@@ -103,9 +103,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSSplitV
             rebuildScopeMenu()
             refreshChrome()
         case .listKept: rebuildScopeMenu()
-        case .rows(let entries): list.update(entries)
-        case .joined(let entries):
-            list.prepend(entries)
+        case .listRefreshed:
+            reloadList(holding: true)
+            prefetchNext()
             refreshChrome()
         case .synced: loadCategories()
         case .unauthorized: onUnauthorized?()
@@ -243,11 +243,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSSplitV
     /// Points the prefetcher at the item after the open one in the current snapshot; nothing open, nothing held.
     private func prefetchNext() {
         guard let current else { return viewer.prefetcher.discardAll() }
-        viewer.prefetcher.prepare(after: current, in: snapshot) { [store] ids in (try? store.entries(ids: ids)) ?? [] }
+        let targets = snapshot.prefetchTargets(after: current.id, depth: viewer.prefetcher.depth, admitted: session.admitted())
+        viewer.prefetcher.prepare(targets) { [store] ids in (try? store.entries(ids: ids)) ?? [] }
     }
 
-    private func reloadList() {
-        list.setRows(ids: snapshot.ids, entries: (try? store.entries(ids: snapshot.ids)) ?? [], emptyText: emptyText())
+    /// `holding` keeps the selected row (else the top visible row) where it sits on screen.
+    private func reloadList(holding: Bool = false) {
+        list.setRows(ids: snapshot.ids, entries: (try? store.entries(ids: snapshot.ids)) ?? [], emptyText: emptyText(),
+                     holding: holding)
         list.select(row: snapshot.cursor)
     }
 
@@ -364,7 +367,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSSplitV
 
     @objc func goNext(_ sender: Any?) {
         if let sender { Log.keys.info("next via \(String(describing: type(of: sender)), privacy: .public)") }
-        guard snapshot.next() != nil, let cursor = snapshot.cursor else { return }
+        guard snapshot.next(admitted: session.admitted()) != nil, let cursor = snapshot.cursor else { return }
         open(index: cursor)
     }
 
@@ -484,7 +487,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSSplitV
             s.next = "The list is empty"
         } else {
             if cursor == nil || cursor == 0 { s.previous = "No earlier item" }
-            if cursor == snapshot.ids.count - 1 { s.next = "This is the last item" }
+            var probe = snapshot
+            if probe.next(admitted: session.admitted()) == nil {
+                if case .starred = snapshot.scope { s.next = "This is the last item" } else { s.next = "Nothing unread below" }
+            }
         }
         if let current {
             if prefs.value.layout == .sideBySide { s.pane = "Page and comments are side by side" }
