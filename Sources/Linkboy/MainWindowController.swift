@@ -272,10 +272,17 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSSplitV
     /// `FocusProbe` listener sends bound ones back through `routePageKey` when no text control has focus.
     private func installMonitors() {
         viewer.onPageKey = { [weak self] in self?.routePageKey($0) }
-        if let m = NSEvent.addLocalMonitorForEvents(matching: .keyDown, handler: { [weak self] e in self?.routeKey(e) ?? e }) {
+        // A nil from the router swallows the event; only a released controller passes it on unseen.
+        if let m = NSEvent.addLocalMonitorForEvents(matching: .keyDown, handler: { [weak self] e in
+            guard let self else { return e }
+            return self.routeKey(e)
+        }) {
             monitors.append(m)
         }
-        if let m = NSEvent.addLocalMonitorForEvents(matching: .otherMouseDown, handler: { [weak self] e in self?.routeMouse(e) ?? e }) {
+        if let m = NSEvent.addLocalMonitorForEvents(matching: .otherMouseDown, handler: { [weak self] e in
+            guard let self else { return e }
+            return self.routeMouse(e)
+        }) {
             monitors.append(m)
         }
     }

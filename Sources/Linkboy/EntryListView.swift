@@ -29,7 +29,7 @@ final class EntryListView: NSView, NSTableViewDataSource, NSTableViewDelegate {
         table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
         table.style = .plain
         table.allowsEmptySelection = true
-        // Letters are reading keys: type-to-select would open the first title starting with the key as well.
+        // A letter is a reading key or nothing: type-to-select would open whichever title starts with it.
         table.allowsTypeSelect = false
         table.dataSource = self
         table.delegate = self
