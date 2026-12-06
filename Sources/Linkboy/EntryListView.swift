@@ -29,6 +29,8 @@ final class EntryListView: NSView, NSTableViewDataSource, NSTableViewDelegate {
         table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
         table.style = .plain
         table.allowsEmptySelection = true
+        // Letters are reading keys: type-to-select would open the first title starting with the key as well.
+        table.allowsTypeSelect = false
         table.dataSource = self
         table.delegate = self
         scroll.documentView = table
@@ -119,6 +121,8 @@ final class EntryListView: NSView, NSTableViewDataSource, NSTableViewDelegate {
 
     func tableViewSelectionDidChange(_ notification: Notification) {
         guard !selectingProgrammatically, table.selectedRow >= 0 else { return }
+        let event = NSApp.currentEvent.map { "\($0.type.rawValue)" } ?? "none"
+        Log.keys.info("row \(self.table.selectedRow, privacy: .public) selected in the list, event type \(event, privacy: .public)")
         onSelect?(table.selectedRow)
     }
 }
