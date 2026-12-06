@@ -73,7 +73,10 @@ final class EntryListView: NSView, NSTableViewDataSource, NSTableViewDelegate {
         empty.isHidden = !ids.isEmpty
         table.reloadData()
         if let anchor, let row = ids.firstIndex(of: anchor.id) {
-            clip.scroll(to: NSPoint(x: clip.bounds.minX, y: table.rect(ofRow: row).minY - anchor.offset))
+            // Held only as far as the rows reach: never scrolled past the first or last row.
+            let wanted = NSRect(origin: NSPoint(x: clip.bounds.minX, y: table.rect(ofRow: row).minY - anchor.offset),
+                                size: clip.bounds.size)
+            clip.scroll(to: clip.constrainBoundsRect(wanted).origin)
             scroll.reflectScrolledClipView(clip)
         }
     }

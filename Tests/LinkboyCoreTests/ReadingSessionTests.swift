@@ -187,19 +187,29 @@ final class ReadingSessionTests: XCTestCase {
         XCTAssertFalse(seen.contains(.listTaken))
     }
 
-    func testOkSyncClearsReadItemsButTheOpenOneAndTheOneBefore() throws {
+    func testOkSyncKeepsReadItemsForFiveMinutesAfterTheyWereLeft() throws {
         let store = try makeStore()
         try store.upsert([makeEntry(1), makeEntry(2), makeEntry(3), makeEntry(4)])
-        let session = try makeSession(store)
-        // Read 4, 3 and 2 in turn; 2 is open.
-        for id: Int64 in [4, 3, 2] {
+        var clock = Date(timeIntervalSince1970: 10_000)
+        let session = try ReadingSession(store: store, now: { clock }) { SyncEngine(api: $0, store: $1) }
+        sessions.append(session)
+        func read(_ id: Int64) throws {
             _ = session.snapshot.next(admitted: session.admitted())
             try store.setStatus(.read, ids: [id])
             session.current = try store.entries(ids: [id]).first
         }
+        try read(4)                      // left at 10_000
+        clock += 200
+        try read(3)                      // 4 left at 10_200
+        clock += 200
+        try read(2)                      // 3 left at 10_400; 2 is open
+        session.handle(.ok(newEntryIDs: []))
+        XCTAssertEqual(session.snapshot.ids, [4, 3, 2, 1], "a read item left the list within five minutes")
+
+        clock += 200                     // 4 was left 400 s ago
         try store.upsert([makeEntry(5)])
         session.handle(.ok(newEntryIDs: [5]))
-        XCTAssertEqual(session.snapshot.ids, [5, 3, 2, 1], "read items piled up, or the step back to 3 was lost")
+        XCTAssertEqual(session.snapshot.ids, [5, 3, 2, 1], "an item left over five minutes ago stayed")
         XCTAssertEqual(session.snapshot.cursor, 2)
 
         // From the arrival at the top, next skips the read items to the next unread one.

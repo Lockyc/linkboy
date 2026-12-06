@@ -35,7 +35,7 @@ rejection, and re-entering the key attaches a fresh engine that pushes the queue
 
 ## The snapshot rule
 
-The list being read is a `Snapshot`: entry IDs taken when the scope is chosen. Reading an item marks it read and leaves it listed until the next successful sync. Next skips items the scope no longer admits, so in Unread it always lands on an unread item; previous steps back through every listed item. A successful sync re-takes an empty list; otherwise it drops what the scope no longer admits except the open item and the one opened before it (`ReadingSession.lastOpened`), so previous still reaches the item just read, and arrivals the scope admits join at the top, newest first. Nothing is reordered, and the selected row holds its place on screen.
+The list being read is a `Snapshot`: entry IDs taken when the scope is chosen. Reading an item marks it read and leaves it listed until the next successful sync. Next skips items the scope no longer admits, so in Unread it always lands on an unread item; previous steps back through every listed item. A successful sync re-takes an empty list; otherwise it drops what the scope no longer admits except the open item and any item left within `ReadingSession.leftItemsStay`, so previous still reaches what was just read, and arrivals the scope admits join at the top, newest first. Nothing is reordered, and the selected row holds its place on screen.
 
 ## Mark all
 

@@ -33,12 +33,15 @@ public final class ReadingSession {
     public var snapshot: Snapshot
     /// The open item; nil when nothing is open.
     public var current: Entry? {
-        didSet { if oldValue?.id != current?.id { lastOpened = oldValue?.id } }
+        didSet { if let id = oldValue?.id, id != current?.id { left[id] = now() } }
     }
-    /// The item open before `current`, which a sync keeps listed so `previous` can return to it.
-    public private(set) var lastOpened: Int64?
+    /// How long an item stays listed after it was last open, whether or not the scope still admits it.
+    public static let leftItemsStay: TimeInterval = 5 * 60
+    /// When each item stopped being `current`; a sync keeps listed those within `leftItemsStay`.
+    private var left: [Int64: Date] = [:]
     public var onChange: ((Change) -> Void)?
 
+    private let now: () -> Date
     private let makeEngine: (MinifluxAPI, Store) -> SyncEngine
     private var events: Task<Void, Never>?
     /// The latest `attach`'s handoff, which ends once the new engine has started (or the cache couldn't be
@@ -49,8 +52,10 @@ public final class ReadingSession {
         try self.init(store: store) { SyncEngine(api: $0, store: $1) }
     }
 
-    init(store: Store, makeEngine: @escaping (MinifluxAPI, Store) -> SyncEngine) throws {
+    init(store: Store, now: @escaping () -> Date = Date.init,
+         makeEngine: @escaping (MinifluxAPI, Store) -> SyncEngine) throws {
         self.store = store
+        self.now = now
         self.makeEngine = makeEngine
         snapshot = try Snapshot.take(.unread(category: nil, feed: nil), store: store)
     }
@@ -157,8 +162,10 @@ public final class ReadingSession {
             if snapshot.ids.isEmpty {
                 take(snapshot.scope)
             } else if let admitted = try? store.entryIDs(matching: snapshot.scope) {
+                let cutoff = now().addingTimeInterval(-Self.leftItemsStay)
+                left = left.filter { $0.value > cutoff }
                 snapshot.refresh(admitted: admitted, arrivals: Set(newIDs),
-                                 keeping: Set([current?.id, lastOpened].compactMap { $0 }))
+                                 keeping: Set(left.keys).union([current?.id].compactMap { $0 }))
                 emit(.listRefreshed)
             }
             if let id = current?.id, let fresh = try? store.entries(ids: [id]).first { current = fresh }
