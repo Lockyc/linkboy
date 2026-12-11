@@ -34,6 +34,8 @@ public enum PageKeyScript {
             return el;
         };
         window.addEventListener("keydown", (e) => {
+            // Only a key a person pressed: page script can dispatch a synthetic keydown.
+            if (!e.isTrusted) return;
             if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
             const keys = window.__linkboyKeys;
             const name = (e.shiftKey ? "shift+" : "") + (e.key.length === 1 ? e.key.toLowerCase() : e.key);

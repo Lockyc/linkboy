@@ -25,7 +25,8 @@ final class PageKeyScriptTests: XCTestCase {
     function press(key, o) {
         var prevented = false;
         var e = { key: key, shiftKey: !!o.shift, metaKey: !!o.meta, ctrlKey: !!o.ctrl, altKey: !!o.alt,
-                  isComposing: !!o.composing, preventDefault: function () { prevented = true; },
+                  isComposing: !!o.composing, isTrusted: !o.untrusted,
+                  preventDefault: function () { prevented = true; },
                   stopImmediatePropagation: function () {} };
         posted = [];
         listeners.forEach(function (l) { if (l.type === "keydown") l.fn(e); });
@@ -108,6 +109,12 @@ final class PageKeyScriptTests: XCTestCase {
         XCTAssertNil(press("j", "{meta: true}"))
         XCTAssertNil(press("j", "{ctrl: true}"))
         XCTAssertNil(press("j", "{alt: true}"))
+    }
+
+    /// A page's own script dispatching a bound key must not drive linkboy.
+    func testASyntheticKeyIsNotPosted() {
+        XCTAssertNil(press("j", "{untrusted: true}"))
+        XCTAssertNil(press("s", focus: "el('BODY')", "{untrusted: true}"))
     }
 }
 #endif
