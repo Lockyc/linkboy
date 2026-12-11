@@ -84,10 +84,17 @@ public final class ReadingSession {
         if newServer { current = nil }
         emit(.status("Updating…"))
         handoff = Task { @MainActor [weak self] in
+            // The old server gets its queued reads and stars, with its own credentials, before the
+            // cache that holds them is wiped.
+            if newServer { await old?.syncNow() }
             await old?.shutdown()
             guard let self, self.generation == generation else { return }
             if newServer {
                 do {
+                    let unsent = (try? self.store.pending().count) ?? 0
+                    if unsent > 0 {
+                        Log.sync.error("changing server discards \(unsent) unsent change(s) the old server refused or couldn't take")
+                    }
                     try self.store.reset(for: server)
                 } catch {
                     // Syncing another server's entries into this cache would mix two servers' ids.

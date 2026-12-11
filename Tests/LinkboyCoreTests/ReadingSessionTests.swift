@@ -81,6 +81,36 @@ final class ReadingSessionTests: XCTestCase {
         XCTAssertEqual(try store.pending(), [])
     }
 
+    /// A read made while the old server couldn't be reached is sent to it on Change Server, before the cache
+    /// that holds it is wiped.
+    func testServerChangeSendsTheOldServerItsQueueFirst() async throws {
+        let store = try makeStore()
+        try store.reset(for: serverA)
+        try store.upsert([makeEntry(1)])
+        try store.enqueue([.status(id: 1, .read)])
+        let apiA = FakeAPI(), apiB = FakeAPI()
+        apiA.errors = ["setStatus": .transport("offline")]
+        let session = try makeSession(store)
+        var it = changes(of: session)
+
+        XCTAssertFalse(session.attach(api: apiA, server: serverA))
+        await session.handoff?.value
+        while let change = await it.next() {
+            if case .status(let s) = change, s == "Offline" || s.hasPrefix("Sync failed") { break }
+        }
+        XCTAssertEqual(try store.pending(), [.status(id: 1, .read)], "A's first push should have failed")
+
+        // The fake records a call even when it throws: count only the calls once A answers.
+        apiA.errors = [:]
+        let failedCalls = apiA.statusCalls.count
+        XCTAssertTrue(session.attach(api: apiB, server: serverB))
+        await session.handoff?.value
+
+        XCTAssertEqual(apiA.statusCalls.dropFirst(failedCalls).map(\.1), [[1]])
+        XCTAssertEqual(apiB.statusCalls.count, 0)
+        XCTAssertEqual(try store.server(), serverB)
+    }
+
     func testRecordWithNoEngineAttachedQueuesForTheNextEngine() async throws {
         let store = try makeStore()
         try store.reset(for: serverA)
