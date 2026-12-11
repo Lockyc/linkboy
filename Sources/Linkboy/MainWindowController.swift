@@ -23,6 +23,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSSplitV
     /// nil until loaded, and when they couldn't be.
     private var categories: [CategoryRef]?
     private var categoriesLoading = false
+    /// Why the last load failed, shown while there are no categories.
+    private var categoriesFailure = MinifluxError.transport("").unavailable("Categories")
     private let undo = UndoManager()
 
     private let toolbar = ToolbarView()
@@ -35,8 +37,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSSplitV
     private var settingSplit = false
     private var monitors: [Any] = []
     private var observers: [NSObjectProtocol] = []
-
-    private static let categoriesOffline = "Categories unavailable offline"
 
     init(store: Store, preferences: PreferencesModel) throws {
         self.session = try ReadingSession(store: store)
@@ -107,7 +107,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSSplitV
             reloadList(holding: true)
             prefetchNext()
             refreshChrome()
-        case .synced: loadCategories()
+        case .synced: loadCategories(refresh: true)
         case .unauthorized: onUnauthorized?()
         case .chrome: refreshChrome()
         }
@@ -207,23 +207,33 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSSplitV
         } else {
             let item = add("Categories", nil)
             item.isEnabled = false
-            item.toolTip = categoriesLoading ? "Loading categories…" : Self.categoriesOffline
+            item.toolTip = categoriesLoading ? "Loading categories…" : categoriesFailure
         }
         scopePopup.menu = menu
         let index = menu.items.firstIndex { ($0.representedObject as? ScopeBox)?.scope == snapshot.scope } ?? 0
         scopePopup.selectItem(at: index)
     }
 
-    private func loadCategories() {
-        guard let api = session.api, categories == nil, !categoriesLoading else { return }
+    /// Loads the categories, or with `refresh` (each successful sync) reloads them, so one added, renamed or
+    /// deleted in Miniflux reaches the scope menu; the current list stays shown while it reloads, and through a
+    /// failed reload.
+    private func loadCategories(refresh: Bool = false) {
+        guard let api = session.api, !categoriesLoading, refresh || categories == nil else { return }
         categoriesLoading = true
-        rebuildScopeMenu()
+        if categories == nil { rebuildScopeMenu() }
         let generation = session.generation
         Task { @MainActor [weak self] in
-            let result = try? await api.categories()
+            let result: Result<[CategoryRef], Error>
+            do { result = .success(try await api.categories()) } catch { result = .failure(error) }
             guard let self, self.session.generation == generation else { return }
             self.categoriesLoading = false
-            self.categories = result?.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+            switch result {
+            case .success(let loaded):
+                self.categories = loaded.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+            case .failure(let error):
+                Log.sync.error("categories load failed: \(String(describing: error), privacy: .public)")
+                self.categoriesFailure = (error as? MinifluxError ?? .transport("")).unavailable("Categories")
+            }
             self.rebuildScopeMenu()
         }
     }

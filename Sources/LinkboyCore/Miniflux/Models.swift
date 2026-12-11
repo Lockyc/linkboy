@@ -164,4 +164,15 @@ public enum MinifluxError: Error, Equatable, Sendable {
     case http(Int)
     case transport(String)
     case decoding(String)
+
+    /// Why `thing` (as in "Categories") couldn't be loaded, for a disabled menu item's tooltip.
+    public func unavailable(_ thing: String) -> String {
+        switch self {
+        case .transport: return "\(thing) unavailable offline"
+        case .unauthorized: return "Miniflux rejected the API key"
+        case .notFound: return "\(thing) not found on this Miniflux server"
+        case .http(let code): return "\(thing) unavailable: Miniflux answered HTTP \(code)"
+        case .decoding: return "\(thing) unavailable: Miniflux's answer couldn't be read"
+        }
+    }
 }
