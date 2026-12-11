@@ -41,7 +41,7 @@ bundle:
     # Unset APPLE_SIGNING_IDENTITY → this Mac's Developer ID when the keychain has one: its designated
     # requirement is bundle id + team, stable across builds, so privacy grants (folder access) survive
     # a rebuild. An ad-hoc signature's is the cdhash — every rebuild is a new app to TCC.
-    identity=${APPLE_SIGNING_IDENTITY:-$(security find-identity -v -p codesigning 2>/dev/null | awk '/"Developer ID Application: /{print $2; exit}')}
+    identity=${APPLE_SIGNING_IDENTITY:-$(security find-identity -v -p codesigning 2>/dev/null | awk '/"Developer ID Application: /&&!f{print $2;f=1}' || true)}
     ts=--timestamp; [ -n "${APPLE_SIGNING_IDENTITY:-}" ] || ts=--timestamp=none
     if [ -n "$identity" ]; then
         sign=(codesign --force --options runtime "$ts" --sign "$identity")
