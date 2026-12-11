@@ -10,6 +10,8 @@ public enum Log {
     public static let keys = Logger(subsystem: subsystem, category: "keys")
     /// Web-view load failures and content-rule compile or save failures.
     public static let web = Logger(subsystem: subsystem, category: "web")
+    /// Local cache reads that failed (`ReadingSession.cacheReadFailed`).
+    public static let store = Logger(subsystem: subsystem, category: "store")
 
     private static let subsystem = LinkboyCore.bundleID
 }

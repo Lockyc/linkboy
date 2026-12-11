@@ -114,13 +114,19 @@ public final class ReadingSession {
         return newServer
     }
 
+    /// Logs a failed local cache read and returns the status line that says so.
+    public static func cacheReadFailed(_ error: Error, reading what: String) -> String {
+        Log.store.error("\(what, privacy: .public) unreadable: \(String(describing: error), privacy: .public)")
+        return "Couldn't read the local cache: \(error.localizedDescription)"
+    }
+
     /// Re-takes `scope`'s list, keeping the open item selected if it is still in it. On a cache read failure the
     /// previous list stays, with the error in the status line.
     public func take(_ scope: ListScope) {
         do {
             snapshot = try Snapshot.take(scope, store: store)
         } catch {
-            emit(.status("Couldn't read the local cache: \(error.localizedDescription)"))
+            emit(.status(Self.cacheReadFailed(error, reading: "the list")))
             emit(.listKept)
             return
         }
@@ -168,12 +174,17 @@ public final class ReadingSession {
             emit(.status("Updated \(Date().formatted(date: .omitted, time: .shortened))"))
             if snapshot.ids.isEmpty {
                 take(snapshot.scope)
-            } else if let admitted = try? store.entryIDs(matching: snapshot.scope) {
-                let cutoff = now().addingTimeInterval(-Self.leftItemsStay)
-                left = left.filter { $0.value > cutoff }
-                snapshot.refresh(admitted: admitted, arrivals: Set(newIDs),
-                                 keeping: Set(left.keys).union([current?.id].compactMap { $0 }))
-                emit(.listRefreshed)
+            } else {
+                do {
+                    let admitted = try store.entryIDs(matching: snapshot.scope)
+                    let cutoff = now().addingTimeInterval(-Self.leftItemsStay)
+                    left = left.filter { $0.value > cutoff }
+                    snapshot.refresh(admitted: admitted, arrivals: Set(newIDs),
+                                     keeping: Set(left.keys).union([current?.id].compactMap { $0 }))
+                    emit(.listRefreshed)
+                } catch {
+                    emit(.status(Self.cacheReadFailed(error, reading: "the list after a sync")))
+                }
             }
             if let id = current?.id, let fresh = try? store.entries(ids: [id]).first { current = fresh }
             emit(.synced)

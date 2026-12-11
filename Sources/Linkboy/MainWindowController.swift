@@ -259,8 +259,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSSplitV
 
     /// `holding` keeps the selected row (else the top visible row) where it sits on screen.
     private func reloadList(holding: Bool = false) {
-        list.setRows(ids: snapshot.ids, entries: (try? store.entries(ids: snapshot.ids)) ?? [], emptyText: emptyText(),
-                     holding: holding)
+        let entries: [Entry]
+        do { entries = try store.entries(ids: snapshot.ids) } catch {
+            setStatus(ReadingSession.cacheReadFailed(error, reading: "the list's rows"))
+            entries = []
+        }
+        list.setRows(ids: snapshot.ids, entries: entries, emptyText: emptyText(), holding: holding)
         list.select(row: snapshot.cursor)
     }
 
@@ -451,7 +455,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSSplitV
     // MARK: - Mark all
 
     @objc func markAll(_ sender: Any?) {
-        guard let plan = try? MarkAllPlan.plan(for: snapshot, store: store) else { return }
+        let found: MarkAllPlan?
+        do { found = try MarkAllPlan.plan(for: snapshot, store: store) } catch {
+            return setStatus(ReadingSession.cacheReadFailed(error, reading: "Mark All as Read's items"))
+        }
+        guard let plan = found else { return }
         let alert = NSAlert()
         alert.messageText = plan.prompt
         alert.addButton(withTitle: "Cancel")
