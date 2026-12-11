@@ -35,7 +35,7 @@ main() {
         || fail "the download's linkboy.app is a link."
     codesign --verify --strict --deep "$new" 2>/dev/null || fail "the download's signature doesn't verify."
     info=$(codesign -dv "$new" 2>&1) || fail "the download's signature can't be read."
-    printf '%s\n' "$info" | grep -qx "TeamIdentifier=$team" \
+    grep -qx "TeamIdentifier=$team" <<<"$info" \
         || fail "the download isn't signed by linkboy's developer."
     spctl --assess --type execute "$new" 2>/dev/null || fail "macOS won't open the download: it isn't notarized."
     version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$new/Contents/Info.plist")
