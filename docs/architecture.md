@@ -14,7 +14,7 @@ The reading unit is a link plus its discussion: an entry's page and its comments
 
 ## Core / app split
 
-`LinkboyCore` imports Foundation, GRDB and Security only. Anything that needs AppKit or WebKit sits in `Linkboy` and takes its decisions from a Core function, so the decision is unit-tested: `KeyRouter.route` (whether a key is an action), `LinkPolicy` (where a navigation goes), `KeyBindings.pageKeys` and `PageKeyScript` (the in-page listener itself, run under JavaScriptCore in the tests), `MarkAllPlan`, `Snapshot`, `ReadingSession`, `Credentials.serverURL`.
+`LinkboyCore` imports Foundation, GRDB, Security and os (`Log`) only. Anything that needs AppKit or WebKit sits in `Linkboy` and takes its decisions from a Core function, so the decision is unit-tested: `KeyRouter.route` (whether a key is an action), `LinkPolicy` (where a navigation goes), `KeyBindings.pageKeys` and `PageKeyScript` (the in-page listener itself, run under JavaScriptCore in the tests), `MarkAllPlan`, `Snapshot`, `ReadingSession`, `Credentials.serverURL`.
 
 ## Data flow
 
@@ -22,7 +22,7 @@ Miniflux (`MinifluxClient`, native `/v1` API, API key in the Keychain via `Crede
 
 ## The snapshot rule
 
-The list being read is a `Snapshot`: entry IDs taken when the scope is chosen. Reading an item marks it read and leaves it listed until the next successful sync. Next skips items the scope no longer admits, so in Unread it always lands on an unread item; previous steps back through every listed item. A successful sync re-takes an empty list; otherwise it drops what the scope no longer admits except the open item and any item left within `ReadingSession.leftItemsStay`, so previous still reaches what was just read, and arrivals the scope admits join at the top, newest first. Nothing is reordered, and the selected row holds its place on screen.
+The list being read is a `Snapshot`: entry IDs taken when the scope is chosen. Reading an item marks it read and leaves it listed. Next skips items the scope no longer admits, so in Unread it always lands on an unread item; previous steps back through every listed item. A successful sync re-takes an empty list; otherwise it drops what the scope no longer admits except the open item and any item left within `ReadingSession.leftItemsStay`, so previous still reaches what was just read, and arrivals the scope admits join at the top, newest first. Nothing is reordered, and the selected row holds its place on screen.
 
 ## Mark all
 
